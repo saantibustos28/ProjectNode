@@ -1,0 +1,15 @@
+import express from "express";
+import { authRouter } from "./modules/auth/presentation/routes/auth.routes";
+import { errorHandler } from "./shared/http/error-handler";
+
+export const app = express();
+
+app.use(express.json());
+
+app.get("/health", (_req, res) => {
+  res.status(200).json({ status: "ok" });
+});
+
+app.use("/auth", authRouter);
+
+app.use(errorHandler);

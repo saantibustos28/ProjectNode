@@ -1,0 +1,10 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.authController = exports.authService = void 0;
+const client_1 = require("../../shared/prisma/client");
+const auth_service_1 = require("./application/services/auth.service");
+const auth_repository_1 = require("./infrastructure/repositories/auth.repository");
+const auth_controller_1 = require("./presentation/controllers/auth.controller");
+const authRepository = new auth_repository_1.AuthRepository(client_1.prisma);
+exports.authService = new auth_service_1.AuthService(authRepository);
+exports.authController = new auth_controller_1.AuthController(exports.authService);

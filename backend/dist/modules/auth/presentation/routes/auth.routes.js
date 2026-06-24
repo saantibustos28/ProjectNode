@@ -1,0 +1,12 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.authRouter = void 0;
+const express_1 = require("express");
+const async_handler_1 = require("../../../../shared/http/async-handler");
+const auth_dependencies_1 = require("../../auth.dependencies");
+const auth_middleware_1 = require("../middlewares/auth.middleware");
+exports.authRouter = (0, express_1.Router)();
+exports.authRouter.post("/login", (0, async_handler_1.asyncHandler)(auth_dependencies_1.authController.login));
+exports.authRouter.post("/refresh", (0, async_handler_1.asyncHandler)(auth_dependencies_1.authController.refresh));
+exports.authRouter.post("/logout", (0, async_handler_1.asyncHandler)(auth_dependencies_1.authController.logout));
+exports.authRouter.get("/me", (0, auth_middleware_1.authMiddleware)(auth_dependencies_1.authService), (0, async_handler_1.asyncHandler)(auth_dependencies_1.authController.me));

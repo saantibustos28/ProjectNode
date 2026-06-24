@@ -1,0 +1,523 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+  TRIAL
+  CANCELLED
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+  DISABLED
+}
+
+enum RoleCode {
+  OWNER
+  ADMIN
+  MANAGER
+  AGENT
+  ASSISTANT
+}
+
+enum ClientType {
+  BUYER
+  SELLER
+  TENANT
+  LANDLORD
+  INVESTOR
+}
+
+enum ClientStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum PropertyType {
+  APARTMENT
+  HOUSE
+  PH
+  LAND
+  OFFICE
+  COMMERCIAL
+  WAREHOUSE
+  GARAGE
+  OTHER
+}
+
+enum PropertyOperation {
+  SALE
+  RENT
+  TEMPORARY_RENT
+}
+
+enum PropertyStatus {
+  DRAFT
+  AVAILABLE
+  RESERVED
+  SOLD
+  RENTED
+  PAUSED
+  ARCHIVED
+}
+
+enum LeadSource {
+  WEBSITE
+  PORTAL
+  REFERRAL
+  SOCIAL_MEDIA
+  WALK_IN
+  PHONE
+  EMAIL
+  WHATSAPP
+  OTHER
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  VISIT_SCHEDULED
+  NEGOTIATION
+  WON
+  LOST
+  ARCHIVED
+}
+
+enum VisitStatus {
+  SCHEDULED
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum VisitOutcome {
+  INTERESTED
+  NOT_INTERESTED
+  OFFER_MADE
+  NEEDS_FOLLOW_UP
+  UNDECIDED
+}
+
+enum LeadActivityType {
+  NOTE
+  CALL
+  EMAIL
+  WHATSAPP
+  STATUS_CHANGE
+  ASSIGNMENT
+  FOLLOW_UP
+  OTHER
+}
+
+enum AgendaEventType {
+  VISIT
+  FOLLOW_UP
+  CALL
+  MEETING
+  TASK
+  REMINDER
+  OTHER
+}
+
+enum AgendaEventStatus {
+  PENDING
+  CONFIRMED
+  DONE
+  CANCELLED
+}
+
+model Tenant {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String       @db.VarChar(160)
+  slug        String       @unique @db.VarChar(80)
+  status      TenantStatus @default(TRIAL)
+  taxId       String?      @db.VarChar(40)
+  phone       String?      @db.VarChar(40)
+  email       String?      @db.VarChar(160)
+  website     String?      @db.VarChar(200)
+  addressLine String?      @db.VarChar(200)
+  city        String?      @db.VarChar(100)
+  state       String?      @db.VarChar(100)
+  country     String?      @db.VarChar(100)
+  postalCode  String?      @db.VarChar(20)
+  timezone    String       @default("America/Argentina/Buenos_Aires") @db.VarChar(80)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  deletedAt   DateTime?
+
+  users              User[]
+  roles              Role[]
+  clients            Client[]
+  properties         Property[]
+  propertyImages     PropertyImage[]
+  leads              Lead[]
+  leadActivities     LeadActivity[]
+  agendaEvents       AgendaEvent[]
+  visits             Visit[]
+  dashboardSnapshots DashboardSnapshot[]
+
+  @@index([status])
+  @@index([deletedAt])
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @db.Uuid
+  code        RoleCode
+  name        String   @db.VarChar(80)
+  description String?  @db.VarChar(240)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  users  User[]
+
+  @@unique([tenantId, code])
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  tenantId     String     @db.Uuid
+  roleId       String     @db.Uuid
+  firstName    String     @db.VarChar(80)
+  lastName     String     @db.VarChar(80)
+  email        String     @db.VarChar(160)
+  passwordHash String     @db.VarChar(255)
+  phone        String?    @db.VarChar(40)
+  avatarUrl    String?    @db.VarChar(500)
+  status       UserStatus @default(INVITED)
+  lastLoginAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  deletedAt    DateTime?
+
+  tenant                      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  role                        Role                 @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  refreshTokens               RefreshToken[]
+  passwordResetTokens         PasswordResetToken[]
+  assignedLeads               Lead[]               @relation("LeadAssignedUser")
+  createdLeads                Lead[]               @relation("LeadCreatedBy")
+  leadActivities              LeadActivity[]       @relation("LeadActivityUser")
+  assignedAgendaEvents        AgendaEvent[]        @relation("AgendaEventAssignedUser")
+  createdAgendaEvents         AgendaEvent[]        @relation("AgendaEventCreatedBy")
+  assignedVisits              Visit[]              @relation("VisitAssignedUser")
+  createdVisits               Visit[]              @relation("VisitCreatedBy")
+  ownedClients                Client[]             @relation("ClientOwner")
+  listedProperties            Property[]           @relation("PropertyAgent")
+  generatedDashboardSnapshots DashboardSnapshot[]  @relation("DashboardSnapshotGeneratedBy")
+
+  @@unique([tenantId, email])
+  @@index([tenantId, roleId])
+  @@index([tenantId, status])
+  @@index([deletedAt])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique @db.VarChar(255)
+  userAgent String?   @db.VarChar(255)
+  ipAddress String?   @db.Inet
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([revokedAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique @db.VarChar(255)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([usedAt])
+}
+
+model Client {
+  id        String       @id @default(uuid()) @db.Uuid
+  tenantId  String       @db.Uuid
+  ownerId   String?      @db.Uuid
+  firstName String       @db.VarChar(80)
+  lastName  String       @db.VarChar(80)
+  email     String?      @db.VarChar(160)
+  phone     String?      @db.VarChar(40)
+  type      ClientType
+  status    ClientStatus @default(ACTIVE)
+  notes     String?      @db.Text
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  deletedAt DateTime?
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  owner        User?         @relation("ClientOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  leads        Lead[]
+  agendaEvents AgendaEvent[]
+  visits       Visit[]
+
+  @@index([tenantId, ownerId])
+  @@index([tenantId, status])
+  @@index([tenantId, type])
+  @@index([tenantId, email])
+  @@index([tenantId, phone])
+  @@index([deletedAt])
+}
+
+model Property {
+  id            String            @id @default(uuid()) @db.Uuid
+  tenantId      String            @db.Uuid
+  agentId       String?           @db.Uuid
+  title         String            @db.VarChar(180)
+  description   String?           @db.Text
+  type          PropertyType
+  operation     PropertyOperation
+  status        PropertyStatus    @default(DRAFT)
+  price         Decimal           @db.Decimal(14, 2)
+  currency      String            @default("USD") @db.Char(3)
+  expenses      Decimal?          @db.Decimal(14, 2)
+  addressLine   String            @db.VarChar(200)
+  neighborhood  String?           @db.VarChar(100)
+  city          String            @db.VarChar(100)
+  state         String?           @db.VarChar(100)
+  country       String            @default("Argentina") @db.VarChar(100)
+  postalCode    String?           @db.VarChar(20)
+  latitude      Decimal?          @db.Decimal(10, 7)
+  longitude     Decimal?          @db.Decimal(10, 7)
+  totalAreaM2   Decimal?          @db.Decimal(10, 2)
+  coveredAreaM2 Decimal?          @db.Decimal(10, 2)
+  rooms         Int?
+  bedrooms      Int?
+  bathrooms     Int?
+  garages       Int?
+  floor         Int?
+  yearBuilt     Int?
+  amenities     Json?
+  publishedAt   DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  deletedAt     DateTime?
+
+  tenant       Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  agent        User?           @relation("PropertyAgent", fields: [agentId], references: [id], onDelete: SetNull)
+  images       PropertyImage[]
+  leads        Lead[]
+  agendaEvents AgendaEvent[]
+  visits       Visit[]
+
+  @@index([tenantId, agentId])
+  @@index([tenantId, status])
+  @@index([tenantId, type])
+  @@index([tenantId, operation])
+  @@index([tenantId, city])
+  @@index([tenantId, price])
+  @@index([deletedAt])
+}
+
+model PropertyImage {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @db.Uuid
+  propertyId String   @db.Uuid
+  url        String   @db.VarChar(500)
+  altText    String?  @db.VarChar(180)
+  position   Int      @default(0)
+  isCover    Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([propertyId, position])
+  @@index([tenantId, propertyId])
+  @@index([tenantId, isCover])
+}
+
+model Lead {
+  id               String             @id @default(uuid()) @db.Uuid
+  tenantId         String             @db.Uuid
+  clientId         String?            @db.Uuid
+  propertyId       String?            @db.Uuid
+  assignedUserId   String?            @db.Uuid
+  createdById      String?            @db.Uuid
+  source           LeadSource
+  status           LeadStatus         @default(NEW)
+  subject          String             @db.VarChar(180)
+  message          String?            @db.Text
+  budgetMin        Decimal?           @db.Decimal(14, 2)
+  budgetMax        Decimal?           @db.Decimal(14, 2)
+  currency         String             @default("USD") @db.Char(3)
+  desiredOperation PropertyOperation?
+  desiredType      PropertyType?
+  desiredCity      String?            @db.VarChar(100)
+  nextContactAt    DateTime?
+  closedAt         DateTime?
+  lostReason       String?            @db.VarChar(240)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  deletedAt        DateTime?
+
+  tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client       Client?        @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  property     Property?      @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  assignedUser User?          @relation("LeadAssignedUser", fields: [assignedUserId], references: [id], onDelete: SetNull)
+  createdBy    User?          @relation("LeadCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  activities   LeadActivity[]
+  agendaEvents AgendaEvent[]
+  visits       Visit[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, source])
+  @@index([tenantId, assignedUserId])
+  @@index([tenantId, clientId])
+  @@index([tenantId, propertyId])
+  @@index([tenantId, nextContactAt])
+  @@index([deletedAt])
+}
+
+model LeadActivity {
+  id          String           @id @default(uuid()) @db.Uuid
+  tenantId    String           @db.Uuid
+  leadId      String           @db.Uuid
+  userId      String?          @db.Uuid
+  type        LeadActivityType
+  title       String           @db.VarChar(160)
+  notes       String?          @db.Text
+  scheduledAt DateTime?
+  completedAt DateTime?
+  createdAt   DateTime         @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lead   Lead   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  user   User?  @relation("LeadActivityUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, leadId])
+  @@index([tenantId, userId])
+  @@index([tenantId, type])
+  @@index([tenantId, scheduledAt])
+  @@index([tenantId, completedAt])
+}
+
+model AgendaEvent {
+  id              String            @id @default(uuid()) @db.Uuid
+  tenantId        String            @db.Uuid
+  clientId        String?           @db.Uuid
+  propertyId      String?           @db.Uuid
+  leadId          String?           @db.Uuid
+  assignedUserId  String?           @db.Uuid
+  createdById     String?           @db.Uuid
+  title           String            @db.VarChar(180)
+  description     String?           @db.Text
+  type            AgendaEventType
+  status          AgendaEventStatus @default(PENDING)
+  startsAt        DateTime
+  endsAt          DateTime
+  allDay          Boolean           @default(false)
+  location        String?           @db.VarChar(220)
+  reminderMinutes Int?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  deletedAt       DateTime?
+
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client       Client?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  property     Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  lead         Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  assignedUser User?     @relation("AgendaEventAssignedUser", fields: [assignedUserId], references: [id], onDelete: SetNull)
+  createdBy    User?     @relation("AgendaEventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  visit        Visit?
+
+  @@index([tenantId, startsAt])
+  @@index([tenantId, endsAt])
+  @@index([tenantId, status])
+  @@index([tenantId, type])
+  @@index([tenantId, assignedUserId])
+  @@index([tenantId, clientId])
+  @@index([tenantId, propertyId])
+  @@index([tenantId, leadId])
+  @@index([deletedAt])
+}
+
+model Visit {
+  id              String        @id @default(uuid()) @db.Uuid
+  tenantId        String        @db.Uuid
+  propertyId      String        @db.Uuid
+  clientId        String?       @db.Uuid
+  leadId          String?       @db.Uuid
+  agendaEventId   String?       @unique @db.Uuid
+  assignedUserId  String?       @db.Uuid
+  createdById     String?       @db.Uuid
+  scheduledAt     DateTime
+  durationMinutes Int           @default(30)
+  status          VisitStatus   @default(SCHEDULED)
+  outcome         VisitOutcome?
+  notes           String?       @db.Text
+  cancelledReason String?       @db.VarChar(240)
+  completedAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  deletedAt       DateTime?
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  property     Property     @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  client       Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  lead         Lead?        @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  agendaEvent  AgendaEvent? @relation(fields: [agendaEventId], references: [id], onDelete: SetNull)
+  assignedUser User?        @relation("VisitAssignedUser", fields: [assignedUserId], references: [id], onDelete: SetNull)
+  createdBy    User?        @relation("VisitCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, scheduledAt])
+  @@index([tenantId, status])
+  @@index([tenantId, propertyId])
+  @@index([tenantId, clientId])
+  @@index([tenantId, leadId])
+  @@index([tenantId, agendaEventId])
+  @@index([tenantId, assignedUserId])
+  @@index([deletedAt])
+}
+
+model DashboardSnapshot {
+  id                  String   @id @default(uuid()) @db.Uuid
+  tenantId            String   @db.Uuid
+  generatedById       String?  @db.Uuid
+  periodStart         DateTime
+  periodEnd           DateTime
+  totalClients        Int      @default(0)
+  activeClients       Int      @default(0)
+  totalProperties     Int      @default(0)
+  availableProperties Int      @default(0)
+  activeLeads         Int      @default(0)
+  wonLeads            Int      @default(0)
+  lostLeads           Int      @default(0)
+  scheduledVisits     Int      @default(0)
+  completedVisits     Int      @default(0)
+  generatedAt         DateTime @default(now())
+
+  tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  generatedBy User?  @relation("DashboardSnapshotGeneratedBy", fields: [generatedById], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, periodStart, periodEnd])
+  @@index([tenantId, generatedAt])
+  @@index([tenantId, generatedById])
+}
